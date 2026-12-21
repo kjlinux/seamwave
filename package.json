@@ -1,0 +1,77 @@
+{
+  "name": "seamwave",
+  "productName": "Seamwave",
+  "version": "1.1.0",
+  "description": "Seamwave, assemblage audio. Développé par JUDE LABS.",
+  "main": "src/main/main.js",
+  "author": "JUDE LABS",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64",
+    "release": "electron-builder --win --x64 --publish always"
+  },
+  "build": {
+    "appId": "com.seamwave.app",
+    "productName": "Seamwave",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/ffmpeg.exe"
+    ],
+    "compression": "maximum",
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "legalTrademarks": "JUDE LABS"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Seamwave",
+      "artifactName": "Seamwave Setup ${version}.exe"
+    },
+    "portable": {
+      "artifactName": "Seamwave ${version} portable.exe"
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "copyright": "Copyright © 2026 JUDE LABS",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kjlinux",
+        "repo": "seamwave",
+        "releaseType": "release"
+      }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "seamwave",
+        "name": "Projet Seamwave",
+        "description": "Projet Seamwave",
+        "role": "Editor"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ffmpeg-static": "^5.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
