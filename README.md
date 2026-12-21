@@ -29,7 +29,8 @@ Dernière version : [Releases](https://github.com/kjlinux/seamwave/releases/late
 npm install
 npm start          # lancer en développement
 npm run dist       # construire l'installeur et le portable dans dist/
-npm run release    # construire et publier sur GitHub (GH_TOKEN requis)
+npm run release            # construire et envoyer en brouillon sur GitHub (GH_TOKEN requis)
+npm run release:publish    # rendre la version publique (mises à jour envoyées)
 ```
 
 Stack : Electron, JavaScript sans framework, ffmpeg (`ffmpeg-static`), `electron-builder`, `electron-updater`.
