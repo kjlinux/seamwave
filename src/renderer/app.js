@@ -21,6 +21,7 @@
   };
   const THEME_LABEL = { system: 'Thème : système', light: 'Thème : clair', dark: 'Thème : sombre' };
   const NATIVE = ['mp3', 'wav', 'm4a', 'mp4', 'aac', 'flac', 'ogg', 'oga', 'opus', 'webm'];
+  const NATIVE_CODEC = /^(aac|mp3|flac|opus|vorbis|pcm_\w+)$/;
   const MIN_LEN = 0.05;
 
   const state = {
@@ -361,13 +362,18 @@
     }
   }
 
+  // The extension is not enough: an .m4a can hold ALAC or AC-3, which Chromium cannot play.
+  function isNative(it) {
+    return NATIVE.includes(it.ext) && NATIVE_CODEC.test(it.codec || '');
+  }
+
   async function ensurePlayable(items) {
     const missing = items.filter((it) => !it.playUrl);
     if (!missing.length) return true;
-    const slow = missing.some((it) => !NATIVE.includes(it.ext));
+    const slow = missing.some((it) => !isNative(it));
     if (slow) toast('Préparation de l\'écoute...');
     for (const it of missing) {
-      if (NATIVE.includes(it.ext)) { it.playUrl = it.mediaUrl; continue; }
+      if (isNative(it)) { it.playUrl = it.mediaUrl; continue; }
       const res = await api.proxy(it.path);
       if (!res.ok) { toast('Écoute impossible : ' + it.name); return false; }
       it.playUrl = res.mediaUrl;
@@ -650,6 +656,7 @@
         if (res.ok) {
           it.status = 'ok';
           it.duration = res.duration;
+          it.codec = res.codec;
           if (it.keep) {
             const k = cleanRanges(it.keep, it.duration);
             it.keep = k.length && !isFull(k, it.duration) ? k : null;

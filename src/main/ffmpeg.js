@@ -53,17 +53,75 @@ function parseTime(str) {
 
 /* ---------- Probe ---------- */
 
+const RETRY_DELAY = 500;
+const RETRY_WINDOW = 8000;
+const RECENT_MS = 60000;
+const PROBE_TIMEOUT = 90000; // a slow or sleeping USB drive can take well over 20 s
+
+function probeFailure(stderr) {
+  if (/permission denied|resource busy/i.test(stderr)) {
+    return { locked: true, message: 'Fichier utilisé par un autre programme ou accès refusé' };
+  }
+  if (/input\/output error|i\/o error|no such device/i.test(stderr)) {
+    return { locked: true, message: 'Erreur de lecture du lecteur (clé débranchée ou défectueuse ?)' };
+  }
+  if (/moov atom not found/i.test(stderr)) {
+    return { incomplete: true, message: 'Fichier incomplet ou endommagé' };
+  }
+  return { message: 'Format non reconnu' };
+}
+
+// A file still being copied, downloaded or scanned fails to open: wait for it instead of rejecting it.
+async function openInfo(filePath) {
+  const deadline = Date.now() + RETRY_WINDOW;
+  for (;;) {
+    if (!fs.existsSync(filePath)) {
+      if (fs.existsSync(path.parse(filePath).root)) throw new Error('Fichier introuvable');
+      if (Date.now() >= deadline) throw new Error('Lecteur introuvable (clé débranchée ?)');
+      await new Promise((r) => setTimeout(r, RETRY_DELAY));
+      continue;
+    }
+    const { code, stderr } = await run(['-hide_banner', '-nostdin', '-i', filePath], { timeoutMs: PROBE_TIMEOUT }).promise;
+    const audio = /Stream #\d+:\d+.*?: Audio: ([a-z0-9_]+)/i.exec(stderr);
+    if (audio) {
+      const codec = audio[1].toLowerCase();
+      if (codec === 'none') throw new Error('Codec audio non pris en charge');
+      return { stderr, codec };
+    }
+    if (code === null) throw new Error('Fichier trop lent à lire');
+    const failure = probeFailure(stderr);
+    let recent = false;
+    try {
+      // Copying keeps the original modification date, so look at the creation date too.
+      const st = fs.statSync(filePath);
+      recent = Date.now() - Math.max(st.mtimeMs, st.birthtimeMs) < RECENT_MS;
+    } catch { /* ignore */ }
+    const retry = failure.locked || (failure.incomplete && recent);
+    if (!retry || Date.now() >= deadline) throw new Error(failure.message);
+    await new Promise((r) => setTimeout(r, RETRY_DELAY));
+  }
+}
+
+let probing = 0;
+
 async function probe(filePath) {
-  if (!fs.existsSync(filePath)) throw new Error('Fichier introuvable');
-  const { stderr } = await run(['-hide_banner', '-nostdin', '-i', filePath], { timeoutMs: 20000 }).promise;
-  const audio = /Stream #\d+:\d+.*?: Audio: ([a-z0-9_]+)/i.exec(stderr);
-  if (!audio) throw new Error('Format non reconnu');
+  probing++;
+  try {
+    return await readInfo(filePath);
+  } finally {
+    probing--;
+    pumpPeaks();
+  }
+}
+
+async function readInfo(filePath) {
+  const { stderr, codec } = await openInfo(filePath);
   let duration = null;
   const d = /Duration: (\d+:\d{2}:\d{2}(?:\.\d+)?)/.exec(stderr);
   if (d) duration = parseTime(d[1]);
   if (!duration || duration <= 0) duration = await measure(filePath);
   if (!duration || duration <= 0) throw new Error('Durée illisible');
-  return { duration, codec: audio[1].toLowerCase() };
+  return { duration, codec };
 }
 
 async function measure(filePath) {
@@ -92,8 +150,9 @@ function peaks(filePath) {
   return p;
 }
 
+// Waveforms read whole files: they wait for pending imports so they don't starve them on a slow drive.
 function pumpPeaks() {
-  while (peakActive < 2 && peakQueue.length) {
+  while (!probing && peakActive < 2 && peakQueue.length) {
     const job = peakQueue.shift();
     peakActive++;
     computePeaks(job.filePath)

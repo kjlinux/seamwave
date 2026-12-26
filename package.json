@@ -1,7 +1,7 @@
 {
   "name": "seamwave",
   "productName": "Seamwave",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Seamwave, assemblage audio. Développé par JUDE LABS.",
   "main": "src/main/main.js",
   "author": "JUDE LABS",
